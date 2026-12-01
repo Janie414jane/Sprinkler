@@ -6,11 +6,12 @@ function setup() {
     textAlign(CENTER, CENTER);
     system = new ParticleSystem(width / 2, height / 2);
 
-    // 잔디 위에 꽃 파티클을 흩뿌립니다.
-    for (let i = 0; i < 60; i++) {
-        const x = random(15, width - 15);
-        const y = random(15, height - 15);
+    // 잔디 위에 점묘화 꽃을 고정 배치합니다.
+    for (let i = 0; i < 70; i++) {
+        const x = random(20, width - 20);
+        const y = random(20, height - 20);
         if (dist(x, y, width / 2, height / 2) < 50) continue;
+        if (flowers.some(flower => dist(x, y, flower.x, flower.y) < 26)) continue;
         flowers.push(new Flower(x, y));
     }
 }
@@ -24,28 +25,11 @@ function draw() {
     circle(width / 2, height / 2, 500);
     circle(width / 2, height / 2, 320);
 
-    updateFlowers();
-
     for (const flower of flowers) flower.show();
 
     system.update();
     system.show();
     drawSprinkler();
-}
-
-function updateFlowers() {
-    // 꽃끼리 색 규칙에 따라 당기고 밀기
-    for (let i = 0; i < flowers.length; i++) {
-        for (let j = i + 1; j < flowers.length; j++) {
-            flowers[i].interact(flowers[j]);
-        }
-    }
-
-    // 물 파티클을 따라 움직이기
-    for (const flower of flowers) {
-        flower.follow(system.particles);
-        flower.update();
-    }
 }
 
 function drawSprinkler() {
