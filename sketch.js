@@ -1,9 +1,18 @@
 let system;
+let flowers = [];
 
 function setup() {
     createCanvas(600, 600);
     textAlign(CENTER, CENTER);
     system = new ParticleSystem(width / 2, height / 2);
+
+    // 잔디 위에 꽃 파티클을 흩뿌립니다.
+    for (let i = 0; i < 60; i++) {
+        const x = random(15, width - 15);
+        const y = random(15, height - 15);
+        if (dist(x, y, width / 2, height / 2) < 50) continue;
+        flowers.push(new Flower(x, y));
+    }
 }
 
 function draw() {
@@ -14,6 +23,8 @@ function draw() {
     stroke(255, 255, 255, 10);
     circle(width / 2, height / 2, 500);
     circle(width / 2, height / 2, 320);
+
+    for (const flower of flowers) flower.show();
 
     system.update();
     system.show();
