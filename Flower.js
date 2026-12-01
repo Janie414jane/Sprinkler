@@ -71,13 +71,27 @@ class Flower {
     }
 
     update() {
-        // 제자리로 돌아오려는 스프링 힘
-        this.velocity.x += (this.home.x - this.position.x) * 0.03;
-        this.velocity.y += (this.home.y - this.position.y) * 0.03;
-        this.velocity.mult(0.9);
+        // 자유롭게 배회하는 힘
+        this.velocity.x += random(-0.05, 0.05);
+        this.velocity.y += random(-0.05, 0.05);
+
+        // 아주 약하게 제자리로 돌아오려는 힘
+        this.velocity.x += (this.home.x - this.position.x) * 0.001;
+        this.velocity.y += (this.home.y - this.position.y) * 0.001;
+
+        this.velocity.mult(0.98);
+        this.velocity.limit(2.5);
         this.position.add(this.velocity);
-        this.position.x = constrain(this.position.x, 10, width - 10);
-        this.position.y = constrain(this.position.y, 10, height - 10);
+
+        // 벽에 부딪히면 튕겨 나갑니다.
+        if (this.position.x < 10 || this.position.x > width - 10) {
+            this.position.x = constrain(this.position.x, 10, width - 10);
+            this.velocity.x *= -1;
+        }
+        if (this.position.y < 10 || this.position.y > height - 10) {
+            this.position.y = constrain(this.position.y, 10, height - 10);
+            this.velocity.y *= -1;
+        }
     }
 
     show() {
