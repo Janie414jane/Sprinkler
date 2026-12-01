@@ -5,11 +5,12 @@ class Particle {
         this.y = y;
         this.vx = vx;
         this.vy = vy;
-        this.life = 200;
+        this.life = 120;
     }
 
     update() {
-        this.vy += 0.18; // 중력
+        this.vx *= 0.97; // 마찰
+        this.vy *= 0.97;
         this.x += this.vx;
         this.y += this.vy;
         this.life--;
@@ -21,7 +22,7 @@ class Particle {
         circle(this.x, this.y, 4);
     }
 
-    dead(groundY) {
-        return this.life <= 0 || this.y > groundY;
+    dead() {
+        return this.life <= 0;
     }
 }

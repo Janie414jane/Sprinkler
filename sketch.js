@@ -1,18 +1,19 @@
 let system;
 
 function setup() {
-    createCanvas(600, 400);
+    createCanvas(600, 600);
     textAlign(CENTER, CENTER);
-    system = new ParticleSystem(width / 2, height - 110);
+    system = new ParticleSystem(width / 2, height / 2);
 }
 
 function draw() {
-    background(10, 20, 35);
+    background(22, 64, 42);
 
-    // 잔디
-    noStroke();
-    fill(35, 90, 55);
-    rect(0, height - 40, width, 40);
+    // 잔디 결
+    noFill();
+    stroke(255, 255, 255, 10);
+    circle(width / 2, height / 2, 500);
+    circle(width / 2, height / 2, 320);
 
     system.update();
     system.show();
@@ -20,22 +21,18 @@ function draw() {
 }
 
 function drawSprinkler() {
-    // 물이 나오는 노즐
+    const x = system.origin.x;
+    const y = system.origin.y;
+
+    // 360도로 도는 노즐 팔
     stroke(190);
     strokeWeight(5);
-    line(
-        system.origin.x,
-        system.origin.y,
-        system.origin.x + cos(system.angle) * 28,
-        system.origin.y + sin(system.angle) * 28
-    );
+    line(x, y, x + cos(system.angle) * 38, y + sin(system.angle) * 38);
 
-    // 받침대
-    stroke(120);
-    strokeWeight(8);
-    line(system.origin.x, system.origin.y, system.origin.x, height - 40);
-
+    // 몸체
     noStroke();
     fill(210);
-    circle(system.origin.x, system.origin.y, 12);
+    circle(x, y, 26);
+    fill(90);
+    circle(x, y, 12);
 }

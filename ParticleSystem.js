@@ -2,33 +2,32 @@
 class ParticleSystem {
     constructor(x, y) {
         this.origin = createVector(x, y);
-        this.groundY = height - 40;
         this.particles = [];
-        this.angle = -PI / 2;
-        this.direction = 1;
+        this.angle = 0;
     }
 
     emit() {
-        const angle = this.angle + random(-0.12, 0.12);
-        const speed = random(5, 8);
+        // 노즐 끝에서 360도 방향으로 물을 뿌립니다.
+        const angle = this.angle + random(-0.08, 0.08);
+        const speed = random(4, 7);
+        const startX = this.origin.x + cos(angle) * 38;
+        const startY = this.origin.y + sin(angle) * 38;
+
         this.particles.push(new Particle(
-            this.origin.x,
-            this.origin.y,
+            startX,
+            startY,
             cos(angle) * speed,
             sin(angle) * speed
         ));
     }
 
     update() {
-        // 노즐을 좌우로 흔들어 물을 뿌립니다.
-        this.angle += 0.02 * this.direction;
-        if (this.angle > -PI * 0.15) this.direction = -1;
-        if (this.angle < -PI * 0.85) this.direction = 1;
+        this.angle += 0.05; // 빙글빙글 360도 회전
 
         for (let i = 0; i < 3; i++) this.emit();
 
         for (const particle of this.particles) particle.update();
-        this.particles = this.particles.filter(particle => !particle.dead(this.groundY));
+        this.particles = this.particles.filter(particle => !particle.dead());
     }
 
     show() {
