@@ -21,11 +21,12 @@ function setup() {
 function draw() {
     background(14, 42, 28);
 
+    system.update();
+    grass.update(system.particles);
     grass.show();
 
     for (const flower of flowers) flower.show();
 
-    system.update();
     system.show();
     drawSprinkler();
 }
