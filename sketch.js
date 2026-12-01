@@ -24,11 +24,28 @@ function draw() {
     circle(width / 2, height / 2, 500);
     circle(width / 2, height / 2, 320);
 
+    updateFlowers();
+
     for (const flower of flowers) flower.show();
 
     system.update();
     system.show();
     drawSprinkler();
+}
+
+function updateFlowers() {
+    // 꽃끼리 색 규칙에 따라 당기고 밀기
+    for (let i = 0; i < flowers.length; i++) {
+        for (let j = i + 1; j < flowers.length; j++) {
+            flowers[i].interact(flowers[j]);
+        }
+    }
+
+    // 물 파티클을 따라 움직이기
+    for (const flower of flowers) {
+        flower.follow(system.particles);
+        flower.update();
+    }
 }
 
 function drawSprinkler() {
