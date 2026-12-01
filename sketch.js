@@ -1,10 +1,12 @@
 let system;
 let flowers = [];
+let grass;
 
 function setup() {
     createCanvas(600, 600);
     textAlign(CENTER, CENTER);
     system = new ParticleSystem(width / 2, height / 2);
+    grass = new Grass();
 
     // 잔디 위에 점묘화 꽃을 고정 배치합니다.
     for (let i = 0; i < 70; i++) {
@@ -17,13 +19,9 @@ function setup() {
 }
 
 function draw() {
-    background(22, 64, 42);
+    background(14, 42, 28);
 
-    // 잔디 결
-    noFill();
-    stroke(255, 255, 255, 10);
-    circle(width / 2, height / 2, 500);
-    circle(width / 2, height / 2, 320);
+    grass.show();
 
     for (const flower of flowers) flower.show();
 
