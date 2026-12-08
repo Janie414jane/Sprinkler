@@ -19,7 +19,7 @@ function setup() {
 }
 
 function draw() {
-    background(14, 42, 28);
+    background(0);
 
     system.update();
     grass.update(system.particles);
