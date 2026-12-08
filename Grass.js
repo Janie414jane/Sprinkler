@@ -13,7 +13,7 @@ const GRASS_COLORS = [
 class Grass {
     constructor() {
         this.cellSize = 24;
-        this.touchRadius = 18;
+        this.touchRadius = 24;
         this.dots = [];
         this.grid = new Map();
 
@@ -44,7 +44,15 @@ class Grass {
     }
 
     update(particles) {
-        // 물방울 주변의 잔디 점만 찾아 흐름 방향으로 밀어냅니다.
+        // 잔디 점이 움직인 위치 기준으로 그리드를 다시 만듭니다.
+        this.grid.clear();
+        for (const dot of this.dots) {
+            const key = this.cellKey(dot.x, dot.y);
+            if (!this.grid.has(key)) this.grid.set(key, []);
+            this.grid.get(key).push(dot);
+        }
+
+        // 물방울 주변의 잔디 점을 찾아 흐름 방향으로 밀어냅니다.
         for (const particle of particles) {
             const speed = sqrt(particle.vx * particle.vx + particle.vy * particle.vy);
             if (speed < 0.2) continue;
@@ -64,7 +72,7 @@ class Grass {
                         if (distance2 > this.touchRadius * this.touchRadius) continue;
 
                         const influence = 1 - sqrt(distance2) / this.touchRadius;
-                        const push = influence * (0.02 + speed * 0.015);
+                        const push = influence * (0.06 + speed * 0.03);
 
                         dot.vx += (particle.vx / speed) * push;
                         dot.vy += (particle.vy / speed) * push;
@@ -73,14 +81,20 @@ class Grass {
             }
         }
 
-        // 제자리로 돌아오는 스프링 + 감쇠
+        // 스프링 없이 물 흐름을 따라 바깥으로 계속 퍼져 나갑니다.
         for (const dot of this.dots) {
-            dot.vx += (dot.homeX - dot.x) * 0.08;
-            dot.vy += (dot.homeY - dot.y) * 0.08;
-            dot.vx *= 0.88;
-            dot.vy *= 0.88;
+            dot.vx *= 0.985;
+            dot.vy *= 0.985;
             dot.x += dot.vx;
             dot.y += dot.vy;
+
+            // 화면 밖으로 나간 점은 원래 자리에서 다시 시작합니다.
+            if (dot.x < -10 || dot.x > width + 10 || dot.y < -10 || dot.y > height + 10) {
+                dot.x = dot.homeX;
+                dot.y = dot.homeY;
+                dot.vx = 0;
+                dot.vy = 0;
+            }
         }
     }
 
