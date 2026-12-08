@@ -34,16 +34,24 @@ function draw() {
 function drawSprinkler() {
     const x = system.origin.x;
     const y = system.origin.y;
+    const tipX = system.nozzleX();
+    const tipY = system.nozzleY();
 
-    // 360도로 도는 노즐 팔
-    stroke(190);
-    strokeWeight(5);
-    line(x, y, x + cos(system.angle) * 38, y + sin(system.angle) * 38);
+    // 360도로 도는 불꽃 발사 막대
+    stroke(255, 220, 140);
+    strokeWeight(4);
+    line(x, y, tipX, tipY);
+
+    // 노즐 끝의 불빛
+    noStroke();
+    fill(255, 230, 160, 45);
+    circle(tipX, tipY, 26);
+    fill(255, 245, 210);
+    circle(tipX, tipY, 8);
 
     // 몸체
-    noStroke();
-    fill(210);
+    fill(225, 230, 240);
     circle(x, y, 26);
-    fill(90);
+    fill(70, 80, 95);
     circle(x, y, 12);
 }

@@ -72,7 +72,7 @@ class Grass {
                         if (distance2 > this.touchRadius * this.touchRadius) continue;
 
                         const influence = 1 - sqrt(distance2) / this.touchRadius;
-                        const push = influence * (0.06 + speed * 0.03);
+                        const push = influence * (0.03 + speed * 0.012);
 
                         dot.vx += (particle.vx / speed) * push;
                         dot.vy += (particle.vy / speed) * push;
