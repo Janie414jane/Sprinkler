@@ -1,5 +1,5 @@
 // 점묘화 스타일의 잔디 배경.
-// 불꽃 파티클과 만나면 팡 터지며 불타 사라집니다.
+// 불꽃 파티클과 만나면 검게 터지며 주변 잔디를 불모지로 만듭니다.
 const GRASS_COLORS = [
     [12, 32, 20],
     [15, 38, 24],
@@ -16,6 +16,21 @@ const EMBER_COLORS = [
     [255, 80, 40]
 ];
 
+// 불모지가 된 땅의 재 색
+const ASH_COLORS = [
+    [72, 72, 74],
+    [46, 46, 48],
+    [96, 96, 98],
+    [28, 28, 30]
+];
+
+// 죽은 땅은 갈색이 아니라 까맣게 남습니다.
+const SCAR_COLORS = [
+    [6, 6, 7],
+    [2, 2, 3],
+    [16, 16, 18]
+];
+
 class Grass {
     constructor() {
         this.cellSize = 24;
@@ -23,9 +38,15 @@ class Grass {
         this.hitRadius = 6;
         this.dots = [];
         this.embers = [];
+        this.ash = [];
+        this.blasts = [];
         this.grid = new Map();
 
-        for (let i = 0; i < 4500; i++) {
+        // 불모지 자국을 쌓아 두는 투명 레이어
+        this.soil = createGraphics(width, height);
+        this.soil.clear();
+
+        for (let i = 0; i < 3500; i++) {
             const x = random(width);
             const y = random(height);
             const dot = {
@@ -57,15 +78,124 @@ class Grass {
     ignite(dot) {
         dot.burn = random(18, 30);
         dot.maxBurn = dot.burn;
+        this.spawnEmbers(dot.x, dot.y, 5);
+    }
 
-        for (let i = 0; i < 5; i++) {
+    // 불꽃과 잔디가 만나는 순간: 부정적인 폭발.
+    // 주변 잔디를 한꺼번에 태우고, 땅에 지워지지 않는 자국을 남깁니다.
+    blight(x, y, radius) {
+        const gx = floor(x / this.cellSize);
+        const gy = floor(y / this.cellSize);
+        const cellR = ceil(radius / this.cellSize) + 1;
+
+        // 불모지 가장자리에는 살아남는 잔디가 조금 남도록 안쪽만 태웁니다.
+        const killRadius = radius * 0.75;
+
+        for (let ox = -cellR; ox <= cellR; ox++) {
+            for (let oy = -cellR; oy <= cellR; oy++) {
+                const dots = this.grid.get((gx + ox) + ',' + (gy + oy));
+                if (!dots) continue;
+
+                for (const dot of dots) {
+                    if (dot.burn > 0 || dot.dead) continue;
+
+                    const d = dist(dot.x, dot.y, x, y);
+                    if (d > killRadius) continue;
+
+                    const closeness = 1 - d / killRadius;
+                    dot.burn = random(10, 22) * (0.5 + closeness);
+                    dot.maxBurn = dot.burn;
+
+                    // 폭발 반동으로 잔디가 바깥으로 밀려납니다.
+                    const push = (0.4 + closeness * 1.6) * random(0.6, 1.4);
+                    const a = atan2(dot.y - y, dot.x - x) + random(-0.4, 0.4);
+                    dot.vx += cos(a) * push;
+                    dot.vy += sin(a) * push;
+                }
+            }
+        }
+
+        this.spawnAsh(x, y, radius);
+        this.spawnBlast(x, y, radius);
+        this.drawScar(x, y, radius);
+    }
+
+    spawnAsh(x, y, radius) {
+        const count = floor(10 + radius * 0.35);
+
+        for (let i = 0; i < count; i++) {
+            const angle = random(TWO_PI);
+            const speed = random(0.5, 2.5 + radius * 0.03);
+            const life = random(28, 70);
+
+            this.ash.push({
+                x: x + random(-4, 4),
+                y: y + random(-4, 4),
+                vx: cos(angle) * speed,
+                vy: sin(angle) * speed - random(0, 1.2),
+                life,
+                maxLife: life,
+                size: random(1, 3.5),
+                color: random(ASH_COLORS)
+            });
+        }
+
+        if (this.ash.length > 900) {
+            this.ash.splice(0, this.ash.length - 900);
+        }
+    }
+
+    spawnBlast(x, y, radius) {
+        this.blasts.push({
+            x,
+            y,
+            maxRadius: radius * 1.45,
+            life: 20,
+            maxLife: 20
+        });
+    }
+
+    // 투명 레이어에 재 색 자국을 덧칠해 땅이 서서히 죽어 가게 합니다.
+    drawScar(x, y, radius) {
+        const g = this.soil;
+        g.noStroke();
+
+        const r = radius * 1.05;
+
+        // 원 테두리가 딱 떨어지지 않도록 가장자리를 거칠게 흩뿌립니다.
+        for (let i = 0; i < 24; i++) {
+            const a = random(TWO_PI);
+            const d = random(r * 0.5, r * 1.0);
+            const s = random(r * 0.3, r * 0.65);
+            g.fill(...random(SCAR_COLORS), random(40, 75));
+            g.circle(x + cos(a) * d, y + sin(a) * d, s * 2);
+        }
+
+        // 중심부의 짙은 재
+        g.fill(...SCAR_COLORS[0], 70);
+        g.circle(x + random(-3, 3), y + random(-3, 3), r * 1.5);
+        g.fill(...SCAR_COLORS[1], 80);
+        g.circle(x + random(-3, 3), y + random(-3, 3), r * 1.1);
+
+        // 거친 재 알갱이 (검은 땅 위에 희미하게 남는 재)
+        for (let i = 0; i < 26; i++) {
+            const a = random(TWO_PI);
+            const rr = random(r * 0.95);
+            const pale = random() < 0.35;
+            g.fill(...(pale ? [104, 102, 98] : random(SCAR_COLORS)), random(30, 110));
+            g.circle(x + cos(a) * rr, y + sin(a) * rr, random(1, 3.5));
+        }
+    }
+
+    spawnEmbers(x, y, count = 5) {
+        for (let i = 0; i < count; i++) {
             const angle = random(TWO_PI);
             const speed = random(1, 4);
             const life = random(18, 32);
 
             this.embers.push({
-                x: dot.x,
-                y: dot.y,
+                x,
+                y,
                 vx: cos(angle) * speed,
                 vy: sin(angle) * speed,
                 life,
@@ -109,7 +239,7 @@ class Grass {
             this.grid.get(key).push(dot);
         }
 
-        // 불꽃 주변의 잔디 점을 찾아 밀어내고, 닿으면 불을 붙입니다.
+        // 불꽃이 잔디에 닿으면 그 자리에서 부정적으로 터집니다.
         for (const particle of particles) {
             const speed = sqrt(particle.vx * particle.vx + particle.vy * particle.vy);
             if (speed < 0.2) continue;
@@ -117,33 +247,31 @@ class Grass {
             const gx = floor(particle.x / this.cellSize);
             const gy = floor(particle.y / this.cellSize);
 
-            for (let ox = -1; ox <= 1; ox++) {
-                for (let oy = -1; oy <= 1; oy++) {
+            let blasted = false;
+
+            for (let ox = -1; ox <= 1 && !blasted; ox++) {
+                for (let oy = -1; oy <= 1 && !blasted; oy++) {
                     const dots = this.grid.get((gx + ox) + ',' + (gy + oy));
                     if (!dots) continue;
 
                     for (const dot of dots) {
                         if (dot.burn > 0) continue;
+                        if (!this.hits(dot, particle)) continue;
 
-                        const dx = dot.x - particle.x;
-                        const dy = dot.y - particle.y;
-                        const distance2 = dx * dx + dy * dy;
-
-                        if (distance2 > this.touchRadius * this.touchRadius) continue;
-
-                        const influence = 1 - sqrt(distance2) / this.touchRadius;
-                        const push = influence * (0.03 + speed * 0.012);
-
-                        dot.vx += (particle.vx / speed) * push;
-                        dot.vy += (particle.vy / speed) * push;
-
-                        if (this.hits(dot, particle)) this.ignite(dot);
+                        this.blight(
+                            particle.x,
+                            particle.y,
+                            random(24, 34) + min(16, speed * 1.5)
+                        );
+                        particle.life = 0; // 불꽃은 잔디에서 터져 사라집니다.
+                        blasted = true;
+                        break;
                     }
                 }
             }
         }
 
-        // 타는 잔디는 멈추고, 나머지는 물 흐름을 따라 퍼져 나갑니다.
+        // 타는 잔디는 멈추고, 나머지는 흐름을 따라 퍼져 나갑니다.
         for (const dot of this.dots) {
             if (dot.burn > 0) {
                 dot.burn--;
@@ -175,9 +303,26 @@ class Grass {
             ember.life--;
         }
         this.embers = this.embers.filter(ember => ember.life > 0);
+
+        // 재 업데이트
+        for (const grain of this.ash) {
+            grain.x += grain.vx;
+            grain.y += grain.vy;
+            grain.vx *= 0.94;
+            grain.vy = grain.vy * 0.94 + 0.04;
+            grain.life--;
+        }
+        this.ash = this.ash.filter(grain => grain.life > 0);
+
+        // 충격파 업데이트
+        for (const blast of this.blasts) blast.life--;
+        this.blasts = this.blasts.filter(blast => blast.life > 0);
     }
 
     show() {
+        // 죽은 땅 자국은 잔디 아래에 깔립니다.
+        image(this.soil, 0, 0);
+
         noStroke();
 
         for (const dot of this.dots) {
@@ -199,5 +344,30 @@ class Grass {
             circle(ember.x, ember.y, ember.size * fade * 2);
         }
         pop();
+
+        // 재와 충격파는 빛이 아니라 어둠으로 그립니다.
+        for (const grain of this.ash) {
+            const fade = grain.life / grain.maxLife;
+            fill(...grain.color, 200 * fade);
+            circle(grain.x, grain.y, grain.size * (0.4 + fade * 0.6));
+        }
+
+        for (const blast of this.blasts) {
+            const t = blast.life / blast.maxLife;
+            const grow = 1 - t;
+            const r = blast.maxRadius * (0.25 + 0.75 * grow);
+
+            noFill();
+            stroke(185, 180, 168, 100 * t);
+            strokeWeight(0.8 + 2 * t);
+            circle(blast.x, blast.y, r * 2);
+
+            if (t > 0.55) {
+                noStroke();
+                fill(16, 14, 12, 200 * (t - 0.55) / 0.45);
+                circle(blast.x, blast.y, r * 1.35);
+            }
+        }
+        noStroke();
     }
 }
