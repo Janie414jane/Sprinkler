@@ -1,12 +1,14 @@
-// 가운데에서 도는 불꽃 발사대.
-// 노즐이 360도로 회전하면서 불꽃을 사방으로 뿌립니다.
+// 가운데에서 마우스를 겨냥하는 불꽃 발사대.
+// 스페이스 바나 클릭으로 노즐에서 불꽃 탄환을 쏩니다.
 class ParticleSystem {
     constructor(x, y) {
         this.origin = createVector(x, y);
-        this.particles = [];
-        this.angle = 0;
-        this.burstTimer = 0;
+        this.shots = [];
+        this.angle = -HALF_PI;
         this.armLength = 38;
+        this.cooldown = 0;
+        this.flash = 0;
+        this.kick = 0;
     }
 
     nozzleX() {
@@ -17,55 +19,47 @@ class ParticleSystem {
         return this.origin.y + sin(this.angle) * this.armLength;
     }
 
-    emit() {
-        const angle = this.angle + random(-0.12, 0.12);
-        const speed = random(3, 9);
-
-        this.particles.push(new Particle(
-            this.nozzleX(),
-            this.nozzleY(),
-            cos(angle) * speed,
-            sin(angle) * speed
-        ));
+    aimAt(x, y) {
+        this.angle = atan2(y - this.origin.y, x - this.origin.x);
     }
 
-    burst(count) {
-        const x = this.nozzleX();
-        const y = this.nozzleY();
+    fire() {
+        if (this.cooldown > 0) return false;
 
-        for (let i = 0; i < count; i++) {
-            const angle = random(TWO_PI);
-            const speed = random(1, 7);
+        this.cooldown = 9;
+        this.flash = 1;
+        this.kick = 1;
 
-            this.particles.push(new Particle(
-                x,
-                y,
-                cos(angle) * speed,
-                sin(angle) * speed
-            ));
-        }
+        this.shots.push(new Shot(
+            this.nozzleX(),
+            this.nozzleY(),
+            this.angle + random(-0.02, 0.02),
+            11
+        ));
+
+        return true;
     }
 
     update() {
-        this.angle += 0.07; // 빙글빙글 360도 회전
-
-        for (let i = 0; i < 2; i++) this.emit();
-
-        // 가끔 노즐 끝에서 불꽃이 터집니다.
-        this.burstTimer++;
-        if (this.burstTimer > 90) {
-            this.burst(24);
-            this.burstTimer = 0;
-        }
-
-        for (const particle of this.particles) particle.update();
-        this.particles = this.particles.filter(particle => !particle.dead());
+        if (this.cooldown > 0) this.cooldown--;
+        this.flash *= 0.85;
+        this.kick *= 0.85;
     }
 
     show() {
         push();
         blendMode(ADD);
-        for (const particle of this.particles) particle.show();
+
+        for (const shot of this.shots) shot.show();
+
+        if (this.flash > 0.02) {
+            noStroke();
+            fill(255, 190, 90, 110 * this.flash);
+            circle(this.nozzleX(), this.nozzleY(), 34 + 30 * this.flash);
+            fill(255, 245, 210, 230 * this.flash);
+            circle(this.nozzleX(), this.nozzleY(), 8 + 12 * this.flash);
+        }
+
         pop();
     }
 }

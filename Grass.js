@@ -1,5 +1,5 @@
 // 점묘화 스타일의 잔디 배경.
-// 불꽃 파티클과 만나면 검게 터지며 주변 잔디를 불모지로 만듭니다.
+// 불꽃이 닿으면 검게 타들어 가고, 맞은 자리에는 알록달록한 빛의 물결이 퍼집니다.
 const GRASS_COLORS = [
     [12, 32, 20],
     [15, 38, 24],
@@ -24,12 +24,15 @@ const ASH_COLORS = [
     [28, 28, 30]
 ];
 
-// 피가 스며든 색
-const BLOOD_COLORS = [
-    [96, 14, 20],
-    [72, 8, 14],
-    [128, 20, 26],
-    [52, 5, 10]
+// 피 대신 퍼지는 알록달록한 빛
+const SPECTRUM_COLORS = [
+    [255, 110, 150],
+    [255, 180, 95],
+    [255, 238, 120],
+    [150, 240, 155],
+    [120, 212, 255],
+    [165, 160, 255],
+    [228, 140, 255]
 ];
 
 // 죽은 땅은 갈색이 아니라 까맣게 남습니다.
@@ -39,16 +42,23 @@ const SCAR_COLORS = [
     [16, 16, 18]
 ];
 
+function mixColor(a, b, t) {
+    return [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t
+    ];
+}
+
 class Grass {
     constructor() {
         this.cellSize = 24;
         this.touchRadius = 24;
-        this.hitRadius = 6;
         this.dots = [];
         this.embers = [];
         this.ash = [];
         this.blasts = [];
-        this.wounds = [];
+        this.ripples = [];
         this.grid = new Map();
 
         // 불모지 자국을 쌓아 두는 투명 레이어
@@ -84,15 +94,8 @@ class Grass {
         return floor(x / this.cellSize) + ',' + floor(y / this.cellSize);
     }
 
-    ignite(dot) {
-        dot.burn = random(18, 30);
-        dot.maxBurn = dot.burn;
-        this.spawnEmbers(dot.x, dot.y, 5);
-    }
-
-    // 불꽃과 잔디가 만나는 순간: 부정적인 폭발.
-    // 주변 잔디를 한꺼번에 태우고, 땅에 지워지지 않는 자국을 남깁니다.
-    blight(x, y, radius) {
+    // 불꽃이 맞은 자리: 잔디를 태우고 알록달록한 빛의 물결을 퍼뜨립니다.
+    splash(x, y, radius) {
         const gx = floor(x / this.cellSize);
         const gy = floor(y / this.cellSize);
         const cellR = ceil(radius / this.cellSize) + 1;
@@ -125,19 +128,27 @@ class Grass {
         }
 
         this.spawnAsh(x, y, radius);
+        this.spawnEmbers(x, y, 6);
         this.spawnBlast(x, y, radius);
         this.drawScar(x, y, radius);
-        this.addWound(x, y, radius);
+        this.addRipple(x, y, radius);
     }
 
-    spawnAsh(x, y, radius) {
+    // 빗나간 불꽃이 땅에 남기는 작은 그을음 (물결은 없음)
+    scorch(x, y, radius) {
+        this.spawnAsh(x, y, radius * 0.6, false);
+        this.spawnBlast(x, y, radius, false);
+        this.drawScar(x, y, radius);
+    }
+
+    spawnAsh(x, y, radius, colorful = true) {
         const count = floor(10 + radius * 0.35);
 
         for (let i = 0; i < count; i++) {
             const angle = random(TWO_PI);
             const speed = random(0.5, 2.5 + radius * 0.03);
             const life = random(28, 70);
-            const bloody = random() < 0.45;
+            const shining = colorful && random() < 0.6;
 
             this.ash.push({
                 x: x + random(-4, 4),
@@ -146,8 +157,8 @@ class Grass {
                 vy: sin(angle) * speed - random(0, 1.2),
                 life,
                 maxLife: life,
-                size: bloody ? random(1.5, 4) : random(1, 3.5),
-                color: random(bloody ? BLOOD_COLORS : ASH_COLORS)
+                size: shining ? random(1.5, 4) : random(1, 3.5),
+                color: random(shining ? SPECTRUM_COLORS : ASH_COLORS)
             });
         }
 
@@ -156,13 +167,14 @@ class Grass {
         }
     }
 
-    spawnBlast(x, y, radius) {
+    spawnBlast(x, y, radius, colorful = true) {
         this.blasts.push({
             x,
             y,
             maxRadius: radius * 1.45,
             life: 20,
-            maxLife: 20
+            maxLife: 20,
+            hue: colorful ? floor(random(SPECTRUM_COLORS.length)) : -1
         });
     }
 
@@ -196,141 +208,107 @@ class Grass {
             g.fill(...(pale ? [104, 102, 98] : random(SCAR_COLORS)), random(30, 110));
             g.circle(x + cos(a) * rr, y + sin(a) * rr, random(1, 3.5));
         }
-
-        // 마른 핏자국이 검은 흙에 배어 있습니다.
-        for (let i = 0; i < 10; i++) {
-            const a = random(TWO_PI);
-            const rr = random(r * 0.4, r * 1.5);
-            g.fill(...random(BLOOD_COLORS), random(40, 90));
-            g.circle(x + cos(a) * rr, y + sin(a) * rr, random(1.5, 4.5));
-        }
     }
 
-    // 상처: 젖은 피가 번지고, 마르면서 딱지가 됩니다.
-    addWound(x, y, radius) {
-        const splats = [];
-        for (let i = 0; i < 14; i++) {
-            const a = random(TWO_PI);
-            const d = random(radius * 0.5, radius * 1.9);
-            splats.push({
-                dx: cos(a) * d,
-                dy: sin(a) * d,
-                size: max(1, random(1, 4) * (1 - d / (radius * 2.4)))
-            });
-        }
+    // 알록달록한 빛의 물결
+    addRipple(x, y, radius) {
+        const jitter = [];
+        for (let i = 0; i < 18; i++) jitter.push(random(-1.6, 1.6));
 
-        this.wounds.push({
+        this.ripples.push({
             x,
             y,
             r: radius,
             age: 0,
-            life: 110,
-            rim: random(TWO_PI),
-            splats
+            life: 90,
+            offset: floor(random(SPECTRUM_COLORS.length)),
+            jitter
         });
 
-        if (this.wounds.length > 90) {
-            this.bakeWound(this.wounds.shift());
+        if (this.ripples.length > 60) {
+            this.bakeRipple(this.ripples.shift());
         }
     }
 
-    updateWounds() {
-        for (const wound of this.wounds) wound.age++;
+    updateRipples() {
+        for (const ripple of this.ripples) ripple.age++;
 
-        const finished = this.wounds.filter(wound => wound.age >= wound.life);
-        for (const wound of finished) this.bakeWound(wound);
-        this.wounds = this.wounds.filter(wound => wound.age < wound.life);
+        const finished = this.ripples.filter(ripple => ripple.age >= ripple.life);
+        for (const ripple of finished) this.bakeRipple(ripple);
+        this.ripples = this.ripples.filter(ripple => ripple.age < ripple.life);
     }
 
-    // 다 아문 딱지를 투명 레이어에 눌러 담아 영구 자국으로 남깁니다.
-    bakeWound(wound) {
+    // 물결이 잦아든 뒤엔 땅에 무지갯빛 자국으로 남깁니다.
+    bakeRipple(ripple) {
         const g = this.soil;
-        const r = wound.r;
+        const hue = ripple.offset;
 
         g.noStroke();
-        g.fill(42, 9, 10, 140);
-        g.circle(wound.x, wound.y, r * 1.5);
-        g.fill(24, 6, 6, 130);
-        g.circle(wound.x, wound.y, r * 1.05);
+        for (let i = 0; i < 10; i++) {
+            const col = SPECTRUM_COLORS[(hue + i) % SPECTRUM_COLORS.length];
+            g.fill(col[0], col[1], col[2], 12 - i * 0.6);
+            g.circle(ripple.x, ripple.y, ripple.r * (2.3 - i * 0.14));
+        }
 
-        // 딱지 테두리 (딱지가 일부만 들뜬 것처럼 호로 긋습니다)
         g.noFill();
-        g.stroke(116, 92, 86, 40);
-        g.strokeWeight(1.2);
-        g.arc(wound.x, wound.y, r * 1.5, r * 1.5, wound.rim, wound.rim + 2.1);
-
-        // 갈라진 금
-        g.stroke(12, 4, 4, 150);
-        g.strokeWeight(0.8);
-        for (let i = 0; i < 5; i++) {
-            const a = random(TWO_PI);
-            g.line(
-                wound.x + cos(a) * r * 0.1,
-                wound.y + sin(a) * r * 0.1,
-                wound.x + cos(a) * r * 0.6,
-                wound.y + sin(a) * r * 0.6
-            );
+        for (let i = 0; i < 2; i++) {
+            const col = SPECTRUM_COLORS[(hue + 2 + i * 3) % SPECTRUM_COLORS.length];
+            g.stroke(col[0], col[1], col[2], 36);
+            g.strokeWeight(1.1);
+            g.circle(ripple.x, ripple.y, ripple.r * (1.4 + i * 0.7));
         }
-
         g.noStroke();
-        for (const splat of wound.splats) {
-            g.fill(54, 8, 10, 125);
-            g.circle(wound.x + splat.dx, wound.y + splat.dy, splat.size);
-        }
     }
 
-    drawWounds() {
-        for (const wound of this.wounds) {
-            const k = constrain(wound.age / wound.life, 0, 1);
-            const wet = pow(1 - k, 1.5);
-            const r = wound.r * (0.78 + 0.22 * k);
+    drawRipples() {
+        push();
+        blendMode(ADD);
 
+        for (const ripple of this.ripples) {
+            const k = constrain(ripple.age / ripple.life, 0, 1);
+            const fade = 1 - k;
+            const base = ripple.r * (0.6 + 1.2 * k);
+
+            // 물결 전체를 감싸는 부드러운 빛
+            const glow = SPECTRUM_COLORS[(ripple.offset + 4) % SPECTRUM_COLORS.length];
             noStroke();
+            fill(glow[0], glow[1], glow[2], 16 * fade);
+            circle(ripple.x, ripple.y, base * 2.6);
 
-            // 젖은 피가 번진 웅덩이
-            fill(58 + 42 * wet, 7 + 6 * wet, 10 + 6 * wet, 40 + 70 * wet);
-            circle(wound.x, wound.y, r * 1.45);
+            // 동심원 띠를 hue 순서로 쌓아 무지개 그라데이션을 만듭니다.
+            const bands = 18;
+            const shift = floor(ripple.age * 0.18);
 
-            // 피가 마르면 딱지가 앉습니다.
-            if (k > 0.3) {
-                const dry = (k - 0.3) / 0.7;
+            for (let i = 0; i < bands; i++) {
+                const t = i / bands;
+                const rr = base * (1 - t * 0.92) + ripple.jitter[i];
+                const ca = SPECTRUM_COLORS[(ripple.offset + i + shift) % SPECTRUM_COLORS.length];
+                const cb = SPECTRUM_COLORS[(ripple.offset + i + 2 + shift) % SPECTRUM_COLORS.length];
+                const col = mixColor(ca, cb, t);
 
-                fill(38, 8, 9, 110 * dry);
-                circle(wound.x, wound.y, r * 1.45);
-
-                // 하얗게 일어난 딱지 테두리
                 noFill();
-                stroke(140, 112, 104, 55 * dry);
-                strokeWeight(1.1);
-                arc(wound.x, wound.y, r * 1.55, r * 1.55, wound.rim, wound.rim + 2.2);
-
-                // 갈라진 금
-                if (k > 0.55) {
-                    stroke(24, 6, 6, 160 * dry);
-                    strokeWeight(0.8);
-                    for (let i = 0; i < 4; i++) {
-                        const a = i / 4 * TWO_PI + 0.6;
-                        line(
-                            wound.x + cos(a) * r * 0.15,
-                            wound.y + sin(a) * r * 0.15,
-                            wound.x + cos(a) * r * 0.6,
-                            wound.y + sin(a) * r * 0.6
-                        );
-                    }
-                }
-                noStroke();
+                stroke(col[0], col[1], col[2], 75 * fade);
+                strokeWeight(base * 0.09 + 1.2);
+                circle(ripple.x, ripple.y, rr * 2);
             }
 
-            // 튄 핏방울은 서서히 마릅니다.
-            for (const splat of wound.splats) {
-                fill(38 + 42 * wet, 8 + 2 * wet, 11 + 2 * wet, 160 * (0.3 + 0.7 * wet));
-                circle(
-                    wound.x + splat.dx,
-                    wound.y + splat.dy,
-                    splat.size * (0.85 + 0.3 * wet)
-                );
+            // 물결 한가운데의 빛
+            const core = SPECTRUM_COLORS[(ripple.offset + shift + 3) % SPECTRUM_COLORS.length];
+            noStroke();
+            fill(core[0], core[1], core[2], 120 * fade);
+            circle(ripple.x, ripple.y, base * 0.28);
+
+            // 바깥으로 퍼지는 물결 테두리
+            for (let b = 0; b < 3; b++) {
+                const col = SPECTRUM_COLORS[(ripple.offset + b * 2) % SPECTRUM_COLORS.length];
+                noFill();
+                stroke(col[0], col[1], col[2], 135 * fade / (b + 1));
+                strokeWeight(1.8);
+                circle(ripple.x, ripple.y, (base + b * 8) * 2);
             }
         }
+
+        pop();
     }
 
     spawnEmbers(x, y, count = 5) {
@@ -356,27 +334,7 @@ class Grass {
         }
     }
 
-    hits(dot, particle) {
-        // 빠르게 지나가는 불꽃도 놓치지 않도록 이동 경로와의 거리를 계산합니다.
-        const x1 = particle.x - particle.vx;
-        const y1 = particle.y - particle.vy;
-        const dx = particle.vx;
-        const dy = particle.vy;
-        const length2 = dx * dx + dy * dy;
-
-        let t = 0;
-        if (length2 > 0) {
-            t = ((dot.x - x1) * dx + (dot.y - y1) * dy) / length2;
-        }
-        t = constrain(t, 0, 1);
-
-        const cx = x1 + dx * t;
-        const cy = y1 + dy * t;
-
-        return (dot.x - cx) ** 2 + (dot.y - cy) ** 2 < this.hitRadius ** 2;
-    }
-
-    update(particles) {
+    update(shots) {
         // 잔디 점이 움직인 위치 기준으로 그리드를 다시 만듭니다.
         this.grid.clear();
         for (const dot of this.dots) {
@@ -385,33 +343,33 @@ class Grass {
             this.grid.get(key).push(dot);
         }
 
-        // 불꽃이 잔디에 닿으면 그 자리에서 부정적으로 터집니다.
-        for (const particle of particles) {
-            const speed = sqrt(particle.vx * particle.vx + particle.vy * particle.vy);
+        // 지나가는 불꽃 탄환이 잔디를 밀어냅니다. (불은 붙지 않습니다)
+        for (const shot of shots) {
+            const speed = sqrt(shot.vx * shot.vx + shot.vy * shot.vy);
             if (speed < 0.2) continue;
 
-            const gx = floor(particle.x / this.cellSize);
-            const gy = floor(particle.y / this.cellSize);
+            const gx = floor(shot.x / this.cellSize);
+            const gy = floor(shot.y / this.cellSize);
 
-            let blasted = false;
-
-            for (let ox = -1; ox <= 1 && !blasted; ox++) {
-                for (let oy = -1; oy <= 1 && !blasted; oy++) {
+            for (let ox = -1; ox <= 1; ox++) {
+                for (let oy = -1; oy <= 1; oy++) {
                     const dots = this.grid.get((gx + ox) + ',' + (gy + oy));
                     if (!dots) continue;
 
                     for (const dot of dots) {
                         if (dot.burn > 0) continue;
-                        if (!this.hits(dot, particle)) continue;
 
-                        this.blight(
-                            particle.x,
-                            particle.y,
-                            random(24, 34) + min(16, speed * 1.5)
-                        );
-                        particle.life = 0; // 불꽃은 잔디에서 터져 사라집니다.
-                        blasted = true;
-                        break;
+                        const dx = dot.x - shot.x;
+                        const dy = dot.y - shot.y;
+                        const distance2 = dx * dx + dy * dy;
+
+                        if (distance2 > this.touchRadius * this.touchRadius) continue;
+
+                        const influence = 1 - sqrt(distance2) / this.touchRadius;
+                        const push = influence * (0.03 + speed * 0.012);
+
+                        dot.vx += (shot.vx / speed) * push;
+                        dot.vy += (shot.vy / speed) * push;
                     }
                 }
             }
@@ -464,8 +422,8 @@ class Grass {
         for (const blast of this.blasts) blast.life--;
         this.blasts = this.blasts.filter(blast => blast.life > 0);
 
-        // 상처가 마르며 딱지가 됩니다.
-        this.updateWounds();
+        // 빛의 물결 업데이트
+        this.updateRipples();
     }
 
     show() {
@@ -501,25 +459,29 @@ class Grass {
             circle(grain.x, grain.y, grain.size * (0.4 + fade * 0.6));
         }
 
-        // 피로 물들고 딱지가 앉는 상처
-        this.drawWounds();
-
         for (const blast of this.blasts) {
             const t = blast.life / blast.maxLife;
             const grow = 1 - t;
             const r = blast.maxRadius * (0.25 + 0.75 * grow);
 
             noFill();
-            stroke(176, 146, 136, 80 * t);
+            if (blast.hue >= 0) {
+                const col = SPECTRUM_COLORS[blast.hue];
+                stroke(col[0], col[1], col[2], 90 * t);
+            } else {
+                stroke(176, 146, 136, 80 * t);
+            }
             strokeWeight(0.8 + 2 * t);
             circle(blast.x, blast.y, r * 2);
 
             if (t > 0.55) {
                 noStroke();
-                fill(24, 7, 7, 200 * (t - 0.55) / 0.45);
+                fill(24, 7, 7, 180 * (t - 0.55) / 0.45);
                 circle(blast.x, blast.y, r * 1.35);
             }
         }
         noStroke();
+
+        this.drawRipples();
     }
 }
