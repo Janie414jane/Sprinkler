@@ -24,6 +24,14 @@ const ASH_COLORS = [
     [28, 28, 30]
 ];
 
+// 피가 스며든 색
+const BLOOD_COLORS = [
+    [96, 14, 20],
+    [72, 8, 14],
+    [128, 20, 26],
+    [52, 5, 10]
+];
+
 // 죽은 땅은 갈색이 아니라 까맣게 남습니다.
 const SCAR_COLORS = [
     [6, 6, 7],
@@ -40,6 +48,7 @@ class Grass {
         this.embers = [];
         this.ash = [];
         this.blasts = [];
+        this.wounds = [];
         this.grid = new Map();
 
         // 불모지 자국을 쌓아 두는 투명 레이어
@@ -118,6 +127,7 @@ class Grass {
         this.spawnAsh(x, y, radius);
         this.spawnBlast(x, y, radius);
         this.drawScar(x, y, radius);
+        this.addWound(x, y, radius);
     }
 
     spawnAsh(x, y, radius) {
@@ -127,6 +137,7 @@ class Grass {
             const angle = random(TWO_PI);
             const speed = random(0.5, 2.5 + radius * 0.03);
             const life = random(28, 70);
+            const bloody = random() < 0.45;
 
             this.ash.push({
                 x: x + random(-4, 4),
@@ -135,8 +146,8 @@ class Grass {
                 vy: sin(angle) * speed - random(0, 1.2),
                 life,
                 maxLife: life,
-                size: random(1, 3.5),
-                color: random(ASH_COLORS)
+                size: bloody ? random(1.5, 4) : random(1, 3.5),
+                color: random(bloody ? BLOOD_COLORS : ASH_COLORS)
             });
         }
 
@@ -184,6 +195,141 @@ class Grass {
             const pale = random() < 0.35;
             g.fill(...(pale ? [104, 102, 98] : random(SCAR_COLORS)), random(30, 110));
             g.circle(x + cos(a) * rr, y + sin(a) * rr, random(1, 3.5));
+        }
+
+        // 마른 핏자국이 검은 흙에 배어 있습니다.
+        for (let i = 0; i < 10; i++) {
+            const a = random(TWO_PI);
+            const rr = random(r * 0.4, r * 1.5);
+            g.fill(...random(BLOOD_COLORS), random(40, 90));
+            g.circle(x + cos(a) * rr, y + sin(a) * rr, random(1.5, 4.5));
+        }
+    }
+
+    // 상처: 젖은 피가 번지고, 마르면서 딱지가 됩니다.
+    addWound(x, y, radius) {
+        const splats = [];
+        for (let i = 0; i < 14; i++) {
+            const a = random(TWO_PI);
+            const d = random(radius * 0.5, radius * 1.9);
+            splats.push({
+                dx: cos(a) * d,
+                dy: sin(a) * d,
+                size: max(1, random(1, 4) * (1 - d / (radius * 2.4)))
+            });
+        }
+
+        this.wounds.push({
+            x,
+            y,
+            r: radius,
+            age: 0,
+            life: 110,
+            rim: random(TWO_PI),
+            splats
+        });
+
+        if (this.wounds.length > 90) {
+            this.bakeWound(this.wounds.shift());
+        }
+    }
+
+    updateWounds() {
+        for (const wound of this.wounds) wound.age++;
+
+        const finished = this.wounds.filter(wound => wound.age >= wound.life);
+        for (const wound of finished) this.bakeWound(wound);
+        this.wounds = this.wounds.filter(wound => wound.age < wound.life);
+    }
+
+    // 다 아문 딱지를 투명 레이어에 눌러 담아 영구 자국으로 남깁니다.
+    bakeWound(wound) {
+        const g = this.soil;
+        const r = wound.r;
+
+        g.noStroke();
+        g.fill(42, 9, 10, 140);
+        g.circle(wound.x, wound.y, r * 1.5);
+        g.fill(24, 6, 6, 130);
+        g.circle(wound.x, wound.y, r * 1.05);
+
+        // 딱지 테두리 (딱지가 일부만 들뜬 것처럼 호로 긋습니다)
+        g.noFill();
+        g.stroke(116, 92, 86, 40);
+        g.strokeWeight(1.2);
+        g.arc(wound.x, wound.y, r * 1.5, r * 1.5, wound.rim, wound.rim + 2.1);
+
+        // 갈라진 금
+        g.stroke(12, 4, 4, 150);
+        g.strokeWeight(0.8);
+        for (let i = 0; i < 5; i++) {
+            const a = random(TWO_PI);
+            g.line(
+                wound.x + cos(a) * r * 0.1,
+                wound.y + sin(a) * r * 0.1,
+                wound.x + cos(a) * r * 0.6,
+                wound.y + sin(a) * r * 0.6
+            );
+        }
+
+        g.noStroke();
+        for (const splat of wound.splats) {
+            g.fill(54, 8, 10, 125);
+            g.circle(wound.x + splat.dx, wound.y + splat.dy, splat.size);
+        }
+    }
+
+    drawWounds() {
+        for (const wound of this.wounds) {
+            const k = constrain(wound.age / wound.life, 0, 1);
+            const wet = pow(1 - k, 1.5);
+            const r = wound.r * (0.78 + 0.22 * k);
+
+            noStroke();
+
+            // 젖은 피가 번진 웅덩이
+            fill(58 + 42 * wet, 7 + 6 * wet, 10 + 6 * wet, 40 + 70 * wet);
+            circle(wound.x, wound.y, r * 1.45);
+
+            // 피가 마르면 딱지가 앉습니다.
+            if (k > 0.3) {
+                const dry = (k - 0.3) / 0.7;
+
+                fill(38, 8, 9, 110 * dry);
+                circle(wound.x, wound.y, r * 1.45);
+
+                // 하얗게 일어난 딱지 테두리
+                noFill();
+                stroke(140, 112, 104, 55 * dry);
+                strokeWeight(1.1);
+                arc(wound.x, wound.y, r * 1.55, r * 1.55, wound.rim, wound.rim + 2.2);
+
+                // 갈라진 금
+                if (k > 0.55) {
+                    stroke(24, 6, 6, 160 * dry);
+                    strokeWeight(0.8);
+                    for (let i = 0; i < 4; i++) {
+                        const a = i / 4 * TWO_PI + 0.6;
+                        line(
+                            wound.x + cos(a) * r * 0.15,
+                            wound.y + sin(a) * r * 0.15,
+                            wound.x + cos(a) * r * 0.6,
+                            wound.y + sin(a) * r * 0.6
+                        );
+                    }
+                }
+                noStroke();
+            }
+
+            // 튄 핏방울은 서서히 마릅니다.
+            for (const splat of wound.splats) {
+                fill(38 + 42 * wet, 8 + 2 * wet, 11 + 2 * wet, 160 * (0.3 + 0.7 * wet));
+                circle(
+                    wound.x + splat.dx,
+                    wound.y + splat.dy,
+                    splat.size * (0.85 + 0.3 * wet)
+                );
+            }
         }
     }
 
@@ -317,6 +463,9 @@ class Grass {
         // 충격파 업데이트
         for (const blast of this.blasts) blast.life--;
         this.blasts = this.blasts.filter(blast => blast.life > 0);
+
+        // 상처가 마르며 딱지가 됩니다.
+        this.updateWounds();
     }
 
     show() {
@@ -352,19 +501,22 @@ class Grass {
             circle(grain.x, grain.y, grain.size * (0.4 + fade * 0.6));
         }
 
+        // 피로 물들고 딱지가 앉는 상처
+        this.drawWounds();
+
         for (const blast of this.blasts) {
             const t = blast.life / blast.maxLife;
             const grow = 1 - t;
             const r = blast.maxRadius * (0.25 + 0.75 * grow);
 
             noFill();
-            stroke(185, 180, 168, 100 * t);
+            stroke(176, 146, 136, 80 * t);
             strokeWeight(0.8 + 2 * t);
             circle(blast.x, blast.y, r * 2);
 
             if (t > 0.55) {
                 noStroke();
-                fill(16, 14, 12, 200 * (t - 0.55) / 0.45);
+                fill(24, 7, 7, 200 * (t - 0.55) / 0.45);
                 circle(blast.x, blast.y, r * 1.35);
             }
         }
