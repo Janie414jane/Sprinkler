@@ -27,8 +27,8 @@ class Shot {
         return this.x < -14 || this.x > width + 14 || this.y < -14 || this.y > height + 14;
     }
 
-    // 빠른 탄환도 놓치지 않도록 이동 경로와 유니콘 사이의 거리로 판정합니다.
-    hitsTarget(unicorn) {
+    // 빠른 탄환도 놓치지 않도록 이동 경로와 대상 사이의 거리로 판정합니다.
+    hitsTarget(target) {
         const x1 = this.x - this.vx;
         const y1 = this.y - this.vy;
         const dx = this.vx;
@@ -37,14 +37,14 @@ class Shot {
 
         let t = 0;
         if (length2 > 0) {
-            t = constrain(((unicorn.x - x1) * dx + (unicorn.y - y1) * dy) / length2, 0, 1);
+            t = constrain(((target.x - x1) * dx + (target.y - y1) * dy) / length2, 0, 1);
         }
 
         const cx = x1 + dx * t;
         const cy = y1 + dy * t;
-        const r = unicorn.radius * 1.05;
+        const r = target.radius * 1.3;
 
-        return (unicorn.x - cx) ** 2 + (unicorn.y - cy) ** 2 < r * r;
+        return (target.x - cx) ** 2 + (target.y - cy) ** 2 < r * r;
     }
 
     show() {

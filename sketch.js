@@ -1,10 +1,9 @@
 let system;
-let flowers = [];
-let grass;
-let unicorns = [];
+let water;
+let dolphins = [];
 let sparks = [];
 let score = 0;
-let activeUnicorns = 0;
+let activeDolphins = 0;
 
 function setup() {
     createCanvas(600, 600);
@@ -13,41 +12,27 @@ function setup() {
 }
 
 function resetScene() {
-    if (grass && grass.soil) grass.soil.remove();
-
     system = new ParticleSystem(width / 2, height / 2);
-    grass = new Grass();
-    flowers = [];
-    unicorns = [];
+    water = new Water();
+    dolphins = [];
     sparks = [];
     score = 0;
-    activeUnicorns = 0;
+    activeDolphins = 0;
 
-    createFlowers();
-    createUnicorns();
+    createDolphins();
 }
 
-function createFlowers() {
-    for (let i = 0; i < 70; i++) {
-        const x = random(20, width - 20);
-        const y = random(20, height - 20);
-        if (dist(x, y, width / 2, height / 2) < 50) continue;
-        if (flowers.some(flower => dist(x, y, flower.x, flower.y) < 26)) continue;
-        flowers.push(new Flower(x, y));
-    }
-}
-
-// 유니콘이 드나들 굴을 미리 여러 개 파 둡니다.
-function createUnicorns() {
-    for (let i = 0; i < 11; i++) {
+// 돌고래가 뛰어오를 자리를 미리 정해 둡니다.
+function createDolphins() {
+    for (let i = 0; i < 10; i++) {
         for (let tries = 0; tries < 30; tries++) {
             const x = random(50, width - 50);
             const y = random(50, height - 50);
 
-            if (dist(x, y, width / 2, height / 2) < 80) continue;
-            if (unicorns.some(unicorn => dist(x, y, unicorn.x, unicorn.y) < 65)) continue;
+            if (dist(x, y, width / 2, height / 2) < 90) continue;
+            if (dolphins.some(dolphin => dist(x, y, dolphin.x, dolphin.y) < 70)) continue;
 
-            unicorns.push(new Unicorn(x, y));
+            dolphins.push(new Dolphin(x, y));
             break;
         }
     }
@@ -59,15 +44,14 @@ function draw() {
     system.aimAt(mouseX, mouseY);
     system.update();
 
-    updateUnicorns();
+    updateDolphins();
     updateShots();
     updateSparks();
 
-    grass.update(system.shots);
-    grass.show();
+    water.update();
+    water.show();
 
-    for (const flower of flowers) flower.show();
-    for (const unicorn of unicorns) unicorn.show();
+    for (const dolphin of dolphins) dolphin.show();
 
     system.show();
     drawSprinkler();
@@ -75,17 +59,30 @@ function draw() {
     drawHUD();
 }
 
-function updateUnicorns() {
-    activeUnicorns = unicorns.filter(
-        unicorn => unicorn.state === 'rising' || unicorn.state === 'up'
+function updateDolphins() {
+    activeDolphins = dolphins.filter(
+        dolphin => dolphin.state === 'rising' || dolphin.state === 'up'
     ).length;
 
-    // 한 번에 최대 3마리까지만 올라옵니다.
-    const canRise = activeUnicorns < 3;
-    for (const unicorn of unicorns) unicorn.update(canRise);
+    // 한 번에 최대 3마리까지만 뛰어오릅니다.
+    const canRise = activeDolphins < 3;
 
-    activeUnicorns = unicorns.filter(
-        unicorn => unicorn.state === 'rising' || unicorn.state === 'up'
+    for (const dolphin of dolphins) {
+        dolphin.update(canRise);
+
+        if (dolphin.rose) {
+            water.splash(dolphin.x, dolphin.y, 24);
+            dolphin.rose = false;
+        }
+
+        if (dolphin.dove) {
+            water.splash(dolphin.x, dolphin.y, 18);
+            dolphin.dove = false;
+        }
+    }
+
+    activeDolphins = dolphins.filter(
+        dolphin => dolphin.state === 'rising' || dolphin.state === 'up'
     ).length;
 }
 
@@ -98,13 +95,13 @@ function updateShots() {
             continue;
         }
 
-        for (const unicorn of unicorns) {
-            if (!unicorn.isTarget()) continue;
+        for (const dolphin of dolphins) {
+            if (!dolphin.isTarget()) continue;
 
-            if (shot.hitsTarget(unicorn)) {
-                unicorn.hit();
+            if (shot.hitsTarget(dolphin)) {
+                dolphin.hit();
                 score++;
-                grass.splash(shot.x, shot.y, random(30, 42));
+                water.hit(shot.x, shot.y, random(38, 50));
                 spawnSparks(shot.x, shot.y);
                 shot.done = true;
                 break;
@@ -116,11 +113,11 @@ function updateShots() {
 }
 
 function landShot(shot) {
-    // 빗나간 불꽃은 땅에 작은 그을음을 남깁니다.
+    // 빗나간 불꽃은 수면에 작은 물보라만 남깁니다.
     const x = constrain(shot.x, 6, width - 6);
     const y = constrain(shot.y, 6, height - 6);
 
-    grass.scorch(x, y, random(13, 21));
+    water.splash(x, y, random(12, 18));
     shot.done = true;
 }
 
@@ -178,8 +175,8 @@ function drawHUD() {
     textAlign(LEFT, TOP);
     fill(235, 225, 210, 200);
     textSize(12);
-    text('잡은 유니콘', 24, 22);
-    fill(255, 190, 220, 230);
+    text('잡은 돌고래', 24, 22);
+    fill(160, 220, 245, 230);
     textSize(18);
     text(score, 24, 38);
 
