@@ -2,8 +2,14 @@ let system;
 let water;
 let dolphins = [];
 let sparks = [];
-let score = 0;
 let activeDolphins = 0;
+
+// 리셋해도 남는 이전의 흔적
+let stains = [];
+
+// 보이지 않는 중력: 죽음이 발생한 좌표는 몸이 사라진 뒤에도 남습니다.
+let gravityWells = [];
+let losses = 0;
 
 function setup() {
     createCanvas(600, 600);
@@ -13,18 +19,16 @@ function setup() {
 
 function resetScene() {
     system = new ParticleSystem(width / 2, height / 2);
-    water = new Water();
+    water = new Water(stains);
     dolphins = [];
     sparks = [];
-    score = 0;
     activeDolphins = 0;
-
     createDolphins();
 }
 
-// 돌고래가 뛰어오를 자리를 미리 정해 둡니다.
+// 새로 나타날 돌고래가 뛰어오를 자리를 정합니다.
 function createDolphins() {
-    for (let i = 0; i < 10; i++) {
+    for (let i = dolphins.length; i < 10; i++) {
         for (let tries = 0; tries < 30; tries++) {
             const x = random(50, width - 50);
             const y = random(50, height - 50);
@@ -68,6 +72,7 @@ function updateDolphins() {
     const canRise = activeDolphins < 3;
 
     for (const dolphin of dolphins) {
+        dolphin.feelAbsence(gravityWells, losses);
         dolphin.update(canRise);
 
         if (dolphin.rose) {
@@ -80,6 +85,10 @@ function updateDolphins() {
             dolphin.dove = false;
         }
     }
+
+    // 잠긴 몸은 돌아오지 않습니다. 빈자리에는 다른 생명이 나타납니다.
+    dolphins = dolphins.filter(dolphin => dolphin.state !== 'gone');
+    createDolphins();
 
     activeDolphins = dolphins.filter(
         dolphin => dolphin.state === 'rising' || dolphin.state === 'up'
@@ -99,10 +108,7 @@ function updateShots() {
             if (!dolphin.isTarget()) continue;
 
             if (shot.hitsTarget(dolphin)) {
-                dolphin.hit();
-                score++;
-                water.hit(shot.x, shot.y, random(38, 50));
-                spawnSparks(shot.x, shot.y);
+                hitDolphin(dolphin, shot.x, shot.y);
                 shot.done = true;
                 break;
             }
@@ -113,12 +119,22 @@ function updateShots() {
 }
 
 function landShot(shot) {
+    shot.done = true;
     // 빗나간 불꽃은 수면에 작은 물보라만 남깁니다.
     const x = constrain(shot.x, 6, width - 6);
     const y = constrain(shot.y, 6, height - 6);
 
     water.splash(x, y, random(12, 18));
-    shot.done = true;
+}
+
+function hitDolphin(dolphin, x, y) {
+    dolphin.hit();
+    losses++;
+    gravityWells.push({ x: dolphin.x, y: dolphin.y });
+    // 오래된 상처도 남지만, 힘의 계산은 가까운 흔적들로만 제한합니다.
+    if (gravityWells.length > 40) gravityWells.shift();
+    water.hit(x, y, random(38, 50));
+    spawnSparks(x, y);
 }
 
 function spawnSparks(x, y) {
@@ -137,7 +153,7 @@ function updateSparks() {
 function drawSprinkler() {
     const x = system.origin.x;
     const y = system.origin.y;
-    const arm = system.armLength - 6 * system.kick;
+    const arm = system.armLength - 6 * system.kick - 12 * system.pull;
     const tipX = x + cos(system.angle) * arm;
     const tipY = y + sin(system.angle) * arm;
 
@@ -157,6 +173,15 @@ function drawSprinkler() {
     circle(x, y, 26);
     fill(70, 80, 95);
     circle(x, y, 12);
+
+    // 당김의 눈금: 오래 당길수록 붉어집니다.
+    const c = system.charge;
+    if (c > 0.01) {
+        noFill();
+        stroke(255, 210 - 90 * c, 150 - 110 * c, 90 + 120 * c);
+        strokeWeight(2 + 2 * c);
+        arc(x, y, 64, 64, -HALF_PI, -HALF_PI + TWO_PI * c);
+    }
 }
 
 function drawSparks() {
@@ -167,18 +192,19 @@ function drawSparks() {
 }
 
 function drawHUD() {
-    // 점수
     noStroke();
+
+    // 사라진 생명은 판을 다시 시작해도 누적됩니다.
     fill(0, 0, 0, 150);
     rect(14, 14, 128, 54, 6);
 
     textAlign(LEFT, TOP);
     fill(235, 225, 210, 200);
     textSize(12);
-    text('잡은 돌고래', 24, 22);
+    text('사라진 생명', 24, 22);
     fill(160, 220, 245, 230);
     textSize(18);
-    text(score, 24, 38);
+    text(losses, 24, 38);
 
     textAlign(CENTER, CENTER);
 
@@ -199,33 +225,76 @@ function drawHUD() {
     textSize(12);
     text('RESET', bx + bw / 2, by + bh / 2 + 1);
 
+    // 살아 있는 돌고래를 밀어 올리는 발사와 반대되는 선택
+    const sx = width - 150;
+    const sy = 54;
+    const canSink = dolphins.some(dolphin => dolphin.state === 'dead');
+    fill(20, 30, 40, canSink ? 220 : 110);
+    rect(sx, sy, 134, 34, 6);
+    stroke(130, 190, 220, canSink ? 130 : 40);
+    noFill();
+    rect(sx, sy, 134, 34, 6);
+    noStroke();
+    fill(195, 225, 235, canSink ? 240 : 90);
+    textSize(12);
+    text('가라앉히기  ↓', sx + 67, sy + 17);
+
     // 하단 안내 문구
-    fill(200, 196, 184, 70);
+    fill(200, 196, 184, 92);
     textSize(10);
-    text('SPACE / 클릭 : 불꽃 발사   ·   R : 리셋', width / 2, height - 14);
+    text('누르고 당김 · 놓아 발사   ·   S : 가라앉히기   ·   R : 리셋', width / 2, height - 14);
 }
 
-function fire() {
-    system.fire();
+function sinkBodies() {
+    for (const dolphin of dolphins) {
+        if (!dolphin.submerge()) continue;
+        water.sink(dolphin.x, dolphin.y);
+    }
+}
+
+function pressCharge() {
+    system.startCharge();
+}
+
+function releaseCharge() {
+    system.release();
 }
 
 function mousePressed() {
     const bx = width - 88;
     const by = 16;
 
+    if (mouseX > width - 150 && mouseX < width - 16 &&
+        mouseY > 54 && mouseY < 88) {
+        sinkBodies();
+        return;
+    }
+
     if (mouseX > bx && mouseX < bx + 72 && mouseY > by && mouseY < by + 30) {
         resetScene();
         return;
     }
 
-    fire();
+    pressCharge();
+}
+
+function mouseReleased() {
+    releaseCharge();
 }
 
 function keyPressed() {
     if (key === ' ') {
-        fire();
+        pressCharge();
         return false;
     }
 
+    if (key === 's' || key === 'S') sinkBodies();
     if (key === 'r' || key === 'R') resetScene();
+}
+
+function keyReleased() {
+    if (key === ' ') {
+        releaseCharge();
+        return false;
+    }
 }

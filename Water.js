@@ -58,12 +58,16 @@ function mixColor(a, b, t) {
 }
 
 class Water {
-    constructor() {
+    constructor(stains = []) {
         this.dots = [];
         this.foam = [];
         this.blasts = [];
         this.ripples = [];
         this.clouds = [];
+        this.bubbles = [];
+        this.blooms = [];
+        // 리셋해도 지워지지 않고 덧쓰이는 이전의 흔적
+        this.stains = stains;
         this.t = 0;
 
         for (let i = 0; i < 3500; i++) {
@@ -85,7 +89,7 @@ class Water {
         }
     }
 
-    // 불꽃이 맞은 자리: 물을 튀기고 알록달록한 빛의 물결을 퍼뜨립니다.
+    // 불꽃이 맞은 자리: 물을 튀기고 피를 퍼뜨립니다.
     hit(x, y, radius) {
         for (const dot of this.dots) {
             const dx = dot.x - x;
@@ -105,6 +109,12 @@ class Water {
         this.spawnBlood(x, y, radius);
         this.spawnBlast(x, y, radius, true);
         this.addRipple(x, y, radius, true);
+        this.blooms.push({ x, y, r: radius * 1.5, life: 220, sinking: false });
+        if (this.blooms.length > 24) this.blooms.shift();
+
+        // 물속에 남는 흔적
+        this.stains.push({ x, y, r: radius * 0.42 });
+        if (this.stains.length > 40) this.stains.shift();
     }
 
     // 물속으로 스며들어 번지는 피
@@ -136,11 +146,29 @@ class Water {
 
     // 빗나간 불꽃이나 돌고래가 물을 박차고 나올 때의 작은 물보라
     splash(x, y, radius) {
-        this.spawnFoam(x, y, radius * 0.7, 12);
+        this.spawnFoam(x, y, radius * 0.7, 12, false);
         this.addRipple(x, y, radius * 0.8, false);
     }
 
-    spawnFoam(x, y, radius, count = 0) {
+    // 몸은 아래로 잠기고, 작은 기포만 반대 방향으로 떠오릅니다.
+    sink(x, y) {
+        this.addRipple(x, y, 20, false);
+        for (const bloom of this.blooms) {
+            if (dist(x, y, bloom.x, bloom.y) < 55) bloom.sinking = true;
+        }
+        for (let i = 0; i < 14; i++) {
+            this.bubbles.push({
+                x: x + random(-18, 18),
+                y: y + random(-12, 12),
+                vx: random(-0.25, 0.25),
+                vy: random(-0.7, -0.35),
+                size: random(2, 4),
+                life: random(45, 90)
+            });
+        }
+    }
+
+    spawnFoam(x, y, radius, count = 0, bloody = true) {
         const n = count || floor(14 + radius * 0.5);
 
         for (let i = 0; i < n; i++) {
@@ -156,7 +184,7 @@ class Water {
                 life,
                 maxLife: life,
                 size: random(1.2, 3.4),
-                color: random() < 0.25 ? random(BLOOD_COLORS) : random(FOAM_COLORS)
+                color: bloody && random() < 0.25 ? random(BLOOD_COLORS) : random(FOAM_COLORS)
             });
         }
 
@@ -270,15 +298,30 @@ class Water {
         this.blasts = this.blasts.filter(blast => blast.life > 0);
 
         // 번지는 피
+        // 물속의 피는 바깥으로 밀려났다가, 천천히 제 중심으로 모여들며 떠오릅니다.
         for (const cloud of this.clouds) {
             cloud.x += cloud.vx;
             cloud.y += cloud.vy;
             cloud.vx *= 0.995;
-            cloud.vy *= 0.995;
-            cloud.r += cloud.grow;
+            cloud.vy = constrain(cloud.vy * 0.99 - 0.0035, -0.42, 0.6);
+            cloud.r += cloud.grow * 0.6;
             cloud.life--;
         }
         this.clouds = this.clouds.filter(cloud => cloud.life > 0);
+
+        for (const bloom of this.blooms) {
+            bloom.r = min(135, bloom.r + 0.24);
+            // 피가 물든 바다는 몸이 떠 있는 동안 남고, 잠길 때 천천히 옅어집니다.
+            if (bloom.sinking) bloom.life--;
+        }
+        this.blooms = this.blooms.filter(bloom => bloom.life > 0);
+
+        for (const bubble of this.bubbles) {
+            bubble.x += bubble.vx;
+            bubble.y += bubble.vy;
+            bubble.life--;
+        }
+        this.bubbles = this.bubbles.filter(bubble => bubble.life > 0);
 
         this.updateRipples();
     }
@@ -289,6 +332,16 @@ class Water {
         fill(5, 16, 27, 200);
         rect(0, 0, width, height);
 
+        // 리셋해도 지워지지 않은 이전의 흔적 (덧쓰인 시)
+        if (this.stains.length > 0) {
+            const tint = constrain(16 + this.stains.length * 1.6, 16, 56);
+
+            for (const stain of this.stains) {
+                fill(64, 5, 9, tint);
+                circle(stain.x, stain.y, stain.r * 2);
+            }
+        }
+
         for (const dot of this.dots) {
             const ox = sin(this.t * 0.02 + dot.phase) * 2;
             const oy = cos(this.t * 0.017 + dot.phase) * 2;
@@ -296,6 +349,23 @@ class Water {
             fill(...dot.color);
             circle(dot.x + ox, dot.y + oy, dot.size);
         }
+
+        // 넓고 흐린 혈색: 붉은 물결 아래 바다 자체가 천천히 물듭니다.
+        drawingContext.save();
+        for (const bloom of this.blooms) {
+            const fade = min(1, bloom.life / 100);
+            const gradient = drawingContext.createRadialGradient(
+                bloom.x, bloom.y, 0, bloom.x, bloom.y, bloom.r
+            );
+            gradient.addColorStop(0, `rgba(180, 12, 26, ${0.32 * fade})`);
+            gradient.addColorStop(0.55, `rgba(110, 6, 17, ${0.16 * fade})`);
+            gradient.addColorStop(1, 'rgba(60, 3, 8, 0)');
+            drawingContext.fillStyle = gradient;
+            drawingContext.fillRect(
+                bloom.x - bloom.r, bloom.y - bloom.r, bloom.r * 2, bloom.r * 2
+            );
+        }
+        drawingContext.restore();
 
         // 번지는 피 (물속에 스며드는 느낌으로 반투명하게)
         for (const cloud of this.clouds) {
@@ -310,6 +380,13 @@ class Water {
             const fade = grain.life / grain.maxLife;
             fill(...grain.color, 220 * fade);
             circle(grain.x, grain.y, grain.size * (0.5 + fade * 0.6));
+        }
+
+        for (const bubble of this.bubbles) {
+            noFill();
+            stroke(145, 205, 230, min(120, bubble.life * 2));
+            strokeWeight(1);
+            circle(bubble.x, bubble.y, bubble.size);
         }
 
         // 충격파 테두리

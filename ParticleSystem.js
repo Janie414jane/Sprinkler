@@ -1,5 +1,7 @@
 // 가운데에서 마우스를 겨냥하는 불꽃 발사대.
-// 스페이스 바나 클릭으로 노즐에서 불꽃 탄환을 쏩니다.
+// 누르고 있으면 활시위처럼 당겨지고, 놓으면 그 힘으로 불꽃을 밀어냅니다.
+const MAX_CHARGE = 72;
+
 class ParticleSystem {
     constructor(x, y) {
         this.origin = createVector(x, y);
@@ -9,6 +11,11 @@ class ParticleSystem {
         this.cooldown = 0;
         this.flash = 0;
         this.kick = 0;
+
+        this.charging = false;
+        this.chargeFrames = 0;
+        this.charge = 0;
+        this.pull = 0;
     }
 
     nozzleX() {
@@ -23,25 +30,53 @@ class ParticleSystem {
         this.angle = atan2(y - this.origin.y, x - this.origin.x);
     }
 
-    fire() {
-        if (this.cooldown > 0) return false;
+    // 당기기 시작
+    startCharge() {
+        if (this.cooldown > 0 || this.charging) return false;
 
-        this.cooldown = 9;
-        this.flash = 1;
-        this.kick = 1;
+        this.charging = true;
+        this.chargeFrames = 0;
+        return true;
+    }
+
+    // 놓기: 당긴 힘으로 불꽃을 밀어냅니다.
+    release() {
+        if (!this.charging) return false;
+
+        this.charging = false;
+
+        const power = this.charge;
+        const speed = 10 + 4 * power;
+
+        this.cooldown = 6 + 16 * power;
+        this.flash = 0.6 + 0.5 * power;
+        this.kick = 0.6 + 0.8 * power;
 
         this.shots.push(new Shot(
             this.nozzleX(),
             this.nozzleY(),
-            this.angle + random(-0.02, 0.02),
-            11
+            this.angle + random(-0.02, 0.02) * (1 - power * 0.6),
+            speed
         ));
 
-        return true;
+        this.chargeFrames = 0;
+        this.charge = 0;
+
+        return 'fire';
     }
 
     update() {
-        if (this.cooldown > 0) this.cooldown--;
+        if (this.charging) {
+            this.chargeFrames++;
+            this.charge = constrain(this.chargeFrames / MAX_CHARGE, 0, 1);
+        } else {
+            this.charge = 0;
+        }
+
+        // 그리기용으로 부드럽게 따라가는 당김 값
+        this.pull += ((this.charging ? this.charge : 0) - this.pull) * 0.2;
+
+        if (this.cooldown > 0) this.cooldown = max(0, this.cooldown - 1);
         this.flash *= 0.85;
         this.kick *= 0.85;
     }

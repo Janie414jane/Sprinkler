@@ -1,5 +1,5 @@
 // 물속에서 뛰어오르는 돌고래.
-// 불꽃을 맞으면 붉게 물들며 물로 떨어지고, 잠시 뒤 다시 뛰어오릅니다.
+// 불꽃을 맞으면 피로 물든 수면에 떠 있다가, 버튼을 누르면 아래로 잠깁니다.
 const DOLPHIN_COLORS = [
     [82, 116, 144],
     [104, 138, 164],
@@ -11,13 +11,16 @@ class Dolphin {
     constructor(x, y) {
         this.x = x;
         this.y = y;
+        this.vx = 0;
+        this.vy = 0;
         this.radius = random(18, 23);
         this.angle = random(TWO_PI);
         this.pop = 0;
         this.spin = 0;
         this.state = 'hidden';
         this.timer = random(20, 120);
-        this.deadTimer = 0;
+        this.depth = 0;
+        this.corpseTime = 0;
         this.rose = false;
         this.dove = false;
         this.dots = this.makeDots();
@@ -46,6 +49,54 @@ class Dolphin {
         }
 
         return dots;
+    }
+
+    // 죽은 자리의 보이지 않는 인력이 살아 있는 몸을 조금씩 끌어당깁니다.
+    feelAbsence(wells, losses) {
+        if (this.state === 'dead' || this.state === 'submerging' || this.state === 'gone') return;
+
+        let ax = 0;
+        let ay = 0;
+        const strength = 0.22 * (1 + min(losses, 30) * 0.09);
+        const reach = 220;
+
+        for (const well of wells) {
+            const dx = well.x - this.x;
+            const dy = well.y - this.y;
+            const d = sqrt(dx * dx + dy * dy);
+            if (d < 5 || d > reach) continue;
+
+            const pull = strength * pow(1 - d / reach, 2);
+            ax += dx / d * pull;
+            ay += dy / d * pull;
+        }
+
+        // 여럿이 같은 곳으로 몰려도 한 번에 빨려들지 않도록 속도를 제한합니다.
+        const force = sqrt(ax * ax + ay * ay);
+        const maxForce = 0.28 + min(losses, 30) * 0.015;
+        if (force > maxForce) {
+            ax *= maxForce / force;
+            ay *= maxForce / force;
+        }
+
+        this.vx = (this.vx + ax) * 0.88;
+        this.vy = (this.vy + ay) * 0.88;
+        const speed = sqrt(this.vx * this.vx + this.vy * this.vy);
+        const maxSpeed = 1.7 + min(losses, 30) * 0.04;
+        if (speed > maxSpeed) {
+            this.vx *= maxSpeed / speed;
+            this.vy *= maxSpeed / speed;
+        }
+
+        this.x = constrain(this.x + this.vx, 30, width - 30);
+        this.y = constrain(this.y + this.vy, 30, height - 30);
+        if (this.x === 30 || this.x === width - 30) this.vx = 0;
+        if (this.y === 30 || this.y === height - 30) this.vy = 0;
+
+        if (speed > 0.12 && this.state !== 'hidden') {
+            const desired = atan2(this.vy, this.vx);
+            this.angle += atan2(sin(desired - this.angle), cos(desired - this.angle)) * 0.025;
+        }
     }
 
     update(canRise) {
@@ -88,15 +139,19 @@ class Dolphin {
         }
 
         if (this.state === 'dead') {
-            this.pop = max(0, this.pop - 0.07);
-            this.spin += 0.16;
-            this.deadTimer--;
+            // 죽음은 곧바로 사라지는 애니메이션이 아니라, 기다리는 상태입니다.
+            this.corpseTime++;
+            return;
+        }
 
-            if (this.deadTimer <= 0) {
+        if (this.state === 'submerging') {
+            this.depth = min(1, this.depth + 0.012);
+            this.corpseTime++;
+
+            if (this.depth >= 1) {
                 this.pop = 0;
-                this.spin = 0;
-                this.state = 'hidden';
-                this.timer = random(90, 170);
+                this.depth = 0;
+                this.state = 'gone';
             }
         }
     }
@@ -107,34 +162,44 @@ class Dolphin {
     }
 
     hit() {
-        if (this.state === 'dead') return;
-
         this.state = 'dead';
-        this.deadTimer = 55;
+        this.depth = 0;
+        this.corpseTime = 0;
+    }
+
+    submerge() {
+        if (this.state !== 'dead') return false;
+        this.state = 'submerging';
+        return true;
     }
 
     show() {
         if (this.pop <= 0.01) return;
 
         const s = this.pop;
-        const dead = this.state === 'dead';
+        const dead = this.state === 'dead' || this.state === 'submerging';
+        const depth = this.depth;
+        const sinking = this.state === 'submerging';
         const len = this.length;
         const wid = this.width;
         const lift = this.radius * 0.3 * s;
+        const drift = dead ? sin(this.corpseTime * 0.065) * (1 - depth) * 1.6 : 0;
 
         // 물속에 비치는 그림자
         noStroke();
-        fill(2, 8, 14, 70 * s);
-        ellipse(this.x, this.y + lift, len * 1.05 * s, wid * 0.6 * s);
+        fill(2, 8, 14, 70 * s * (1 - depth));
+        ellipse(this.x, this.y + lift + drift, len * 1.05 * s, wid * 0.6 * s);
 
         push();
-        translate(this.x, this.y - lift);
+        // 화면의 아래쪽으로 움직이며 작아지고 어두워지는 것으로 깊이를 표현합니다.
+        translate(this.x, this.y - lift + drift + depth * 82);
         rotate(this.angle + this.spin);
-        scale(s);
+        scale(s * (1 - depth * 0.65));
+        if (sinking) drawingContext.globalAlpha = 1 - depth * 0.9;
 
         // 물 위의 동그란 파문
         noFill();
-        stroke(160, 210, 232, 75 * (1 - s * 0.3));
+        stroke(160, 210, 232, 75 * (1 - s * 0.3) * (1 - depth));
         strokeWeight(1.3);
         ellipse(0, 0, len * 1.3, wid * 1.8);
 
@@ -202,6 +267,13 @@ class Dolphin {
         // 분기공
         fill(70, 100, 124);
         circle(len * 0.02, 0, 2.4);
+
+        // 깊어질수록 푸른 물이 몸을 덮어 붉은 실루엣을 삼킵니다.
+        if (sinking) {
+            noStroke();
+            fill(4, 22, 40, 185 * depth);
+            ellipse(0, 0, len * 1.16, wid * 1.2);
+        }
 
         pop();
     }
