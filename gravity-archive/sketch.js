@@ -1,6 +1,7 @@
 const ARCHIVE_COUNT = 42;
 const ARCHIVE_BG = [10, 10, 11];
 let pendula = [];
+let particles;
 let traceBuffer;
 let traceScale = 2;
 let pointer;
@@ -108,6 +109,7 @@ function resetOrder() {
     syncVisibility();
     updateLabels();
     pendula = Array.from({ length: ARCHIVE_COUNT }, (_, i) => new ArchivePendulum(i, ARCHIVE_COUNT));
+    particles = new ForceParticleSystem();
     clearTrace();
 }
 
@@ -151,12 +153,14 @@ function draw() {
         const snapshots = pendula.map(p => ({
             theta: p.theta, memory: p.memory, blue: p.blue, red: p.red
         }));
+        const gravity = Number(controls.gravity.value);
+        const damping = Number(controls.damping.value);
         ctx.save();
         ctx.scale(traceScale, traceScale);
         for (let i = 0; i < pendula.length; i++) {
             const left = snapshots[max(0, i - 1)];
             const right = snapshots[min(ARCHIVE_COUNT - 1, i + 1)];
-            pendula[i].update(Number(controls.gravity.value), Number(controls.damping.value), {
+            pendula[i].update(gravity, damping, {
                 left: left.theta, right: right.theta,
                 memory: (left.memory + right.memory) * 0.5,
                 blue: (left.blue + right.blue) * 0.5,
@@ -164,12 +168,16 @@ function draw() {
             }, pointer);
             pendula[i].paint(ctx);
         }
+        particles.update(pendula, gravity, damping, pointer, ctx);
         ctx.restore();
     }
 
     background(...ARCHIVE_BG);
     image(traceBuffer, 0, 0, width, height);
-    if (!traceOnly) for (const pendulum of pendula) pendulum.show();
+    if (!traceOnly) {
+        for (const pendulum of pendula) pendulum.show();
+        particles.show();
+    }
 }
 
 function keyPressed() {
@@ -203,6 +211,7 @@ function windowResized() {
         pendulum.previous = pendulum.bob();
         pendulum.beforePrevious = pendulum.previous.copy();
     }
+    particles.resize(width / oldWidth, height / oldHeight);
     pointer.position.x *= width / oldWidth;
     pointer.position.y *= height / oldHeight;
 }
